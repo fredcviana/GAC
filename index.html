@@ -40,8 +40,13 @@ const pfSb       = supabase.createClient(PF_URL, PF_KEY);
 // Carrega equipe e projetos do Proj.Flow via Supabase (leitura)
 async function pfLoadData() {
   try {
-    const { data } = await pfSb.from('projflow_data').select('data').order('updated_at',{ascending:false}).limit(1).single();
-    return data?.data || null;
+    // 01/12/2026: projflow_data (JSON legado) foi descontinuado; equipe e projetos vêm das tabelas relacionais do Proj.Flow
+    const [t, p] = await Promise.all([
+      pfSb.from('pf_team').select('id,name,email,role,profile,active').order('name'),
+      pfSb.from('pf_projects').select('id,name,client,status').order('name'),
+    ]);
+    if (t.error && p.error) return null;
+    return { team: t.data || [], projects: p.data || [] };
   } catch(e) { return null; }
 }
 
@@ -412,10 +417,10 @@ const GAC_AMBIENTE = "producao";
 const GAC_HML = GAC_AMBIENTE === "homologacao";
 const TB = t => GAC_HML ? "hml_" + t : t;
 const SUPA_URL = "https://qmemmskitfpbqqnfddyv.supabase.co";
-const SUPA_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFtZW1tc2tpdGZwYnFxbmZkZHl2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgxNDE2NDgsImV4cCI6MjA5MzcxNzY0OH0.GbXuBfKgQcEXCcXK6m74XhvVudD7E67Yqqwkx2-YuBM";
+const SUPA_KEY = "sb_publishable_cKMh2Jyj3iouMaOQh-rPhg_67qwEhcf";
 
 const sb = {
-  headers: { "Content-Type":"application/json", "apikey": SUPA_KEY, "Authorization": `Bearer ${SUPA_KEY}` },
+  headers: { "Content-Type":"application/json", "apikey": SUPA_KEY },
   async get(table, params="") {
     const r = await fetch(`${SUPA_URL}/rest/v1/${TB(table)}?${params}&order=created_at.asc`, { headers: this.headers });
     if (!r.ok) throw new Error(await r.text());
@@ -468,7 +473,6 @@ const sbStorage = {
       method: "POST",
       headers: {
         "apikey": SUPA_KEY,
-        "Authorization": `Bearer ${SUPA_KEY}`,
         "Content-Type": file.type || "application/octet-stream",
         "x-upsert": "true",
       },
